@@ -1,0 +1,77 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+    id "com.google.gms.google-services"
+}
+
+def signingPropertiesFile = rootProject.file("key.properties")
+def signingProperties = new Properties()
+if (signingPropertiesFile.exists()) {
+    signingPropertiesFile.withInputStream { stream -> signingProperties.load(stream) }
+}
+
+def requiredSigningKeys = ["storeFile", "storePassword", "keyAlias", "keyPassword"]
+def missingSigningKeys = requiredSigningKeys.findAll {
+    !signingProperties.getProperty(it)?.trim()
+}
+if (signingPropertiesFile.exists() && !missingSigningKeys.isEmpty()) {
+    throw new GradleException("android/key.properties is missing required values: ${missingSigningKeys.join(', ')}")
+}
+
+def useReleaseSigning = signingPropertiesFile.exists() && missingSigningKeys.isEmpty()
+if (useReleaseSigning) {
+    def keystore = rootProject.file(signingProperties.getProperty("storeFile"))
+    if (!keystore.isFile()) {
+        throw new GradleException("Release keystore not found at: ${keystore}")
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core:1.13.1"
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
+}
+
+android {
+    namespace "com.zahercyber.app"
+    compileSdk flutter.compileSdkVersion
+    ndkVersion flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled true
+    }
+    kotlinOptions { jvmTarget = "17" }
+
+    defaultConfig {
+        applicationId "com.zahercyber.app"
+        minSdk 24
+        targetSdk flutter.targetSdkVersion
+        versionCode flutter.versionCode
+        versionName flutter.versionName
+    }
+
+    signingConfigs {
+        release {
+            if (useReleaseSigning) {
+                keyAlias signingProperties.getProperty("keyAlias")
+                keyPassword signingProperties.getProperty("keyPassword")
+                storeFile rootProject.file(signingProperties.getProperty("storeFile"))
+                storePassword signingProperties.getProperty("storePassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // A private key.properties opts into production release signing.
+            // Without it, debug signing keeps a local test build possible.
+            signingConfig useReleaseSigning ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+}
+
+flutter { source "../.." }

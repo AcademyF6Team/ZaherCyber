@@ -1,0 +1,7 @@
+# Template only. Copy to android/key.properties and replace every placeholder.
+# Never commit/share android/key.properties or the .jks file.
+storePassword=REPLACE_WITH_YOUR_KEYSTORE_PASSWORD
+keyPassword=REPLACE_WITH_YOUR_KEY_PASSWORD
+keyAlias=zahercyber
+# Use forward slashes in Windows paths, e.g. C:/Users/NAME/.android/zahercyber-release.jks
+storeFile=/ABSOLUTE/PATH/TO/zahercyber-release.jks
