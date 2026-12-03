@@ -1,7 +1,7 @@
 name: zaher_cyber
 description: ZaherCyber — Arabic/English cybersecurity intelligence, open-source tools and local news.
 publish_to: 'none'
-version: 2.23.0+42
+version: 2.27.1+47
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: '>=3.32.0'
