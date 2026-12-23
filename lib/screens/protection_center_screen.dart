@@ -140,16 +140,42 @@ class _ProtectionCenterScreenState extends State<ProtectionCenterScreen> {
     if (!mounted) return;
     final accountJson = prefs.getStringList(_accountsKey) ?? const [];
     final incidentJson = prefs.getStringList(_incidentsKey) ?? const [];
+    final loadedAccounts = <_ProtectionAccount>[];
+    for (final item in accountJson) {
+      try {
+        final decoded = jsonDecode(item);
+        if (decoded is Map<String, dynamic>) {
+          loadedAccounts.add(_ProtectionAccount.fromJson(decoded));
+        } else if (decoded is Map) {
+          loadedAccounts.add(
+            _ProtectionAccount.fromJson(Map<String, dynamic>.from(decoded)),
+          );
+        }
+      } catch (_) {}
+    }
+    final loadedIncidents = <_IncidentRecord>[];
+    for (final item in incidentJson) {
+      try {
+        final decoded = jsonDecode(item);
+        if (decoded is Map<String, dynamic>) {
+          loadedIncidents.add(_IncidentRecord.fromJson(decoded));
+        } else if (decoded is Map) {
+          loadedIncidents.add(
+            _IncidentRecord.fromJson(Map<String, dynamic>.from(decoded)),
+          );
+        }
+      } catch (_) {}
+    }
     setState(() {
       _doneChecks.addAll(prefs.getStringList(_checksKey) ?? const []);
       _doneSteps.addAll(prefs.getStringList(_stepsKey) ?? const []);
       _watchTerms.addAll(prefs.getStringList(_watchKey) ?? const []);
       _accounts
         ..clear()
-        ..addAll(accountJson.map((item) => _ProtectionAccount.fromJson(jsonDecode(item) as Map<String, dynamic>)));
+        ..addAll(loadedAccounts);
       _incidentLog
         ..clear()
-        ..addAll(incidentJson.map((item) => _IncidentRecord.fromJson(jsonDecode(item) as Map<String, dynamic>)));
+        ..addAll(loadedIncidents);
       _reminders.addAll(prefs.getStringList(_remindersKey) ?? const []);
       if (_accounts.isEmpty) {
         _accounts.addAll([
@@ -393,7 +419,7 @@ class _ProtectionCenterScreenState extends State<ProtectionCenterScreen> {
         children: [
           _header(title),
           SizedBox(
-            height: 43,
+            height: 48,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -868,6 +894,7 @@ class _ProtectionCenterScreenState extends State<ProtectionCenterScreen> {
   Widget _accountsPage() => ListView(
     primary: false,
     controller: _branchScrollControllers[4],
+    key: const PageStorageKey('protection-accounts'),
     padding: const EdgeInsets.fromLTRB(14, 8, 14, 26),
     children: [
       _sectionIntro(
@@ -882,9 +909,82 @@ class _ProtectionCenterScreenState extends State<ProtectionCenterScreen> {
         Text('${_accountScore()}%', style: TextStyle(color: _p.accent, fontWeight: FontWeight.w900, fontSize: 20)),
       ]))),
       const SizedBox(height: 10),
+      FilledButton.icon(
+        onPressed: _addAccount,
+        icon: const Icon(Icons.add),
+        label: Text(_t('إضافة حساب', 'Add account')),
+      ),
+      const SizedBox(height: 10),
+      if (_accounts.isEmpty)
+        _empty(_t('لا توجد حسابات مضافة.', 'No accounts added.')),
       for (final account in _accounts) _accountCard(account),
     ],
   );
+
+  Future<void> _addAccount() async {
+    final nameController = TextEditingController();
+    final added = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_t('إضافة حساب للمتابعة', 'Add account to track')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => Navigator.pop(
+                  dialogContext,
+                  nameController.text.trim().isNotEmpty,
+                ),
+                decoration: InputDecoration(
+                  labelText: _t('اسم الحساب أو الخدمة', 'Account or service name'),
+                  hintText: _t('مثال: Instagram أو حساب العمل', 'e.g. Instagram or Work email'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _t(
+                  'ملاحظة: لا تكتب كلمة المرور أو أي رموز سرية هنا.',
+                  'Note: Do not enter passwords or any secrets here.',
+                ),
+                style: TextStyle(color: _p.muted, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(_t('إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              nameController.text.trim().isNotEmpty,
+            ),
+            child: Text(_t('إضافة', 'Add')),
+          ),
+        ],
+      ),
+    );
+    final name = nameController.text.trim();
+    nameController.dispose();
+    if (added == true && name.isNotEmpty && mounted) {
+      setState(() {
+        _accounts.add(
+          _ProtectionAccount(
+            id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
+            name: name,
+          ),
+        );
+      });
+      await _saveProtectionState();
+    }
+  }
 
   int _accountScore() {
     if (_accounts.isEmpty) return 0;
@@ -894,18 +994,37 @@ class _ProtectionCenterScreenState extends State<ProtectionCenterScreen> {
   }
 
   Widget _accountCard(_ProtectionAccount account) => Card(
+    key: ValueKey<String>('account_${account.id}'),
     color: _p.surface,
     margin: const EdgeInsets.only(bottom: 9),
-    child: ExpansionTile(
-      leading: CircleAvatar(backgroundColor: _p.accent.withValues(alpha: .14), child: Icon(Icons.account_circle_outlined, color: _p.accent)),
-      title: Text(account.name, style: TextStyle(color: _p.text, fontWeight: FontWeight.w800)),
-      subtitle: Text(_t('لا تحفظ أسراراً هنا', 'No secrets are stored here'), style: TextStyle(color: _p.muted, fontSize: 10)),
-      children: [
-        _accountCheck(account, 'mfa', _t('المصادقة متعددة العوامل مفعلة', 'MFA is enabled'), account.mfa),
-        _accountCheck(account, 'recovery', _t('وسائل الاسترداد محدثة', 'Recovery methods are current'), account.recovery),
-        _accountCheck(account, 'sessions', _t('تمت مراجعة الجلسات والأجهزة', 'Sessions and devices were reviewed'), account.sessions),
-        _accountCheck(account, 'alerts', _t('التنبيهات الأمنية مفعلة', 'Security alerts are enabled'), account.alerts),
-      ],
+    child: Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        key: PageStorageKey<String>('account_tile_${account.id}'),
+        leading: CircleAvatar(backgroundColor: _p.accent.withValues(alpha: .14), child: Icon(Icons.account_circle_outlined, color: _p.accent)),
+        title: Text(account.name, style: TextStyle(color: _p.text, fontWeight: FontWeight.w800)),
+        subtitle: Text(_t('لا تحفظ أسراراً هنا', 'No secrets are stored here'), style: TextStyle(color: _p.muted, fontSize: 10)),
+        children: [
+          _accountCheck(account, 'mfa', _t('المصادقة متعددة العوامل مفعلة', 'MFA is enabled'), account.mfa),
+          _accountCheck(account, 'recovery', _t('وسائل الاسترداد محدثة', 'Recovery methods are current'), account.recovery),
+          _accountCheck(account, 'sessions', _t('تمت مراجعة الجلسات والأجهزة', 'Sessions and devices were reviewed'), account.sessions),
+          _accountCheck(account, 'alerts', _t('التنبيهات الأمنية مفعلة', 'Security alerts are enabled'), account.alerts),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: TextButton.icon(
+                onPressed: () async {
+                  setState(() => _accounts.removeWhere((item) => item.id == account.id));
+                  await _saveProtectionState();
+                },
+                icon: const Icon(Icons.delete_outline, size: 17),
+                label: Text(_t('حذف الحساب', 'Remove account')),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -928,6 +1047,7 @@ class _ProtectionCenterScreenState extends State<ProtectionCenterScreen> {
   Widget _incidentLogPage() => ListView(
     primary: false,
     controller: _branchScrollControllers[5],
+    key: const PageStorageKey('protection-incident-log'),
     padding: const EdgeInsets.fromLTRB(14, 8, 14, 26),
     children: [
       _sectionIntro(_t('سجل الحوادث المحلي', 'Local incident log'), _t('سجل نوع الحادث والإجراءات فقط. لا تحفظ كلمات المرور أو الأدلة الحساسة داخل هذا السجل.', 'Record incident type and actions only. Do not store passwords or sensitive evidence here.')),
@@ -939,20 +1059,26 @@ class _ProtectionCenterScreenState extends State<ProtectionCenterScreen> {
     ],
   );
 
-  Widget _incidentCard(_IncidentRecord item) => Card(
-    color: _p.surface,
-    margin: const EdgeInsets.only(bottom: 9),
-    child: ListTile(
-      leading: Icon(item.severity == 'high' ? Icons.warning_rounded : Icons.history_rounded, color: item.severity == 'high' ? Colors.orangeAccent : _p.accent),
-      title: Text(item.title, style: TextStyle(color: _p.text, fontWeight: FontWeight.w800)),
-      subtitle: Text('${item.status} · ${item.createdAt.substring(0, 10)}${item.notes.isEmpty ? '' : '\n${item.notes}'}', style: TextStyle(color: _p.muted, fontSize: 10, height: 1.4)),
-      trailing: PopupMenuButton<String>(onSelected: (value) async { setState(() => item.status = value); await _saveProtectionState(); }, itemBuilder: (_) => [
-        PopupMenuItem(value: 'open', child: Text(_t('مفتوح', 'Open'))),
-        PopupMenuItem(value: 'in_progress', child: Text(_t('قيد المعالجة', 'In progress'))),
-        PopupMenuItem(value: 'closed', child: Text(_t('مغلق', 'Closed'))),
-      ]),
-    ),
-  );
+  Widget _incidentCard(_IncidentRecord item) {
+    final dateText = item.createdAt.length >= 10
+        ? item.createdAt.substring(0, 10)
+        : item.createdAt;
+    return Card(
+      key: ValueKey<String>('incident_${item.id}'),
+      color: _p.surface,
+      margin: const EdgeInsets.only(bottom: 9),
+      child: ListTile(
+        leading: Icon(item.severity == 'high' ? Icons.warning_rounded : Icons.history_rounded, color: item.severity == 'high' ? Colors.orangeAccent : _p.accent),
+        title: Text(item.title, style: TextStyle(color: _p.text, fontWeight: FontWeight.w800)),
+        subtitle: Text('${item.status} · $dateText${item.notes.isEmpty ? '' : '\n${item.notes}'}', style: TextStyle(color: _p.muted, fontSize: 10, height: 1.4)),
+        trailing: PopupMenuButton<String>(onSelected: (value) async { setState(() => item.status = value); await _saveProtectionState(); }, itemBuilder: (_) => [
+          PopupMenuItem(value: 'open', child: Text(_t('مفتوح', 'Open'))),
+          PopupMenuItem(value: 'in_progress', child: Text(_t('قيد المعالجة', 'In progress'))),
+          PopupMenuItem(value: 'closed', child: Text(_t('مغلق', 'Closed'))),
+        ]),
+      ),
+    );
+  }
 
   Future<void> _addIncident() async {
     final title = TextEditingController();
@@ -978,6 +1104,7 @@ class _ProtectionCenterScreenState extends State<ProtectionCenterScreen> {
   Widget _privacyPage() => ListView(
     primary: false,
     controller: _branchScrollControllers[6],
+    key: const PageStorageKey('protection-privacy'),
     padding: const EdgeInsets.fromLTRB(14, 8, 14, 26),
     children: [
       _sectionIntro(_t('الخصوصية والتذكيرات', 'Privacy & reminders'), _t('كل بيانات مركز الحماية التالية تحفظ محلياً على هذا الجهاز ويمكن حذفها في أي وقت.', 'Protection data is stored locally on this device and can be deleted at any time.')),
@@ -1842,12 +1969,13 @@ class _ProtectionCenterScreenState extends State<ProtectionCenterScreen> {
     ),
   );
 
-  Widget _surface({required Widget child}) => Container(
-    decoration: BoxDecoration(
-      color: _p.surface,
+  Widget _surface({required Widget child}) => Material(
+    color: _p.surface,
+    shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(17),
-      border: Border.all(color: _p.border),
+      side: BorderSide(color: _p.border),
     ),
+    clipBehavior: Clip.antiAlias,
     child: child,
   );
 }

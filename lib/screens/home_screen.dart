@@ -92,7 +92,6 @@ class _HomeScreenState extends State<HomeScreen>
   bool _desktopShowingNews = false;
   int _desktopResetToken = 0;
   bool _openedFromDesktop = false;
-  bool _sectionSwitching = false;
   late final AnimationController _sectionFade;
   String _newsCategory = 'all';
   String _toolPlatform = 'all';
@@ -659,7 +658,6 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _selectTab(int index, {bool fromDesktop = false}) async {
-    if (_sectionSwitching) return;
     if (index == _tab && !(index == 0 && _desktopShowingNews)) {
       if (index == 0 && _openedFromDesktop) {
         setState(() => _openedFromDesktop = false);
@@ -667,38 +665,25 @@ class _HomeScreenState extends State<HomeScreen>
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
-    _sectionSwitching = true;
-    try {
-      await _sectionFade.reverse();
-      if (!mounted) return;
-      setState(() {
-        _tab = index;
-        _desktopShowingNews = false;
-        _openedFromDesktop = fromDesktop && index != 0;
-      });
-      await _sectionFade.forward();
-    } finally {
-      _sectionSwitching = false;
-    }
+    if (!mounted) return;
+    setState(() {
+      _tab = index;
+      _desktopShowingNews = false;
+      _openedFromDesktop = fromDesktop && index != 0;
+    });
+    unawaited(_sectionFade.forward(from: 0.35));
   }
 
   Future<void> _openDesktopPage(String section) async {
     if (section == 'news') {
-      if (_sectionSwitching) return;
       FocusManager.instance.primaryFocus?.unfocus();
-      _sectionSwitching = true;
-      try {
-        await _sectionFade.reverse();
-        if (!mounted) return;
-        setState(() {
-          _tab = 0;
-          _desktopShowingNews = true;
-          _openedFromDesktop = true;
-        });
-        await _sectionFade.forward();
-      } finally {
-        _sectionSwitching = false;
-      }
+      if (!mounted) return;
+      setState(() {
+        _tab = 0;
+        _desktopShowingNews = true;
+        _openedFromDesktop = true;
+      });
+      unawaited(_sectionFade.forward(from: 0.35));
       return;
     }
     final index = switch (section) {
